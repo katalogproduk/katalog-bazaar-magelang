@@ -679,6 +679,25 @@
   .feat{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));}
   .feat-card.b2{background:#5B2EA6;}
   .feat-card.b2:hover{background:#47228A;}
+  .upsell{border:1.5px solid #CDB8F0;background:#F7F2FE;border-radius:12px;padding:11px 12px 12px;margin:10px 0 4px;color:#41207A;}
+  .pd-promo .b2n{display:block;margin-top:7px;padding-top:7px;border-top:1px dashed #CDB8F0;font-size:12.5px;}
+  .pd-promo .b2n b{display:inline;font-size:12.5px;margin:0;}
+  .ups-head{font-size:13.5px;line-height:1.45;}
+  .ups-head b{color:#5B2EA6;}
+  .ups-sub{font-size:12px;font-weight:700;color:#6B5A8C;margin:10px 0 6px;}
+  .ups-row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px;-webkit-overflow-scrolling:touch;}
+  .ups-card{flex:none;width:118px;display:flex;flex-direction:column;gap:4px;text-align:left;background:#fff;border:1px solid #E3D8F5;border-radius:10px;padding:6px;cursor:pointer;font-family:inherit;color:var(--ink);transition:border-color .15s,transform .15s;}
+  .ups-card:hover{border-color:#5B2EA6;transform:translateY(-1px);}
+  .ups-card:focus-visible{outline:3px solid var(--orange);outline-offset:1px;}
+  .ups-img{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:7px;background:var(--paper);overflow:hidden;}
+  .ups-img img{width:100%;height:100%;object-fit:contain;}
+  .ups-img .noimg svg{width:22px;height:22px;}
+  .ups-n{font-size:11.5px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em;}
+  .ups-p{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 5px;font-size:12px;}
+  .ups-p b{color:#5B2EA6;font-size:12.5px;}
+  .ups-p s{color:var(--ink-soft);font-size:10.5px;}
+  .cart-bogo .ups-card{width:104px;}
+  .pill.b2{background:#5B2EA6;color:#fff;}
   .cart-bogo.b2{background:#EFE8FA;color:#41207A;}
   .cart-bogo.b2 b{color:#41207A;}
   .hero-tier{display:flex;align-items:stretch;gap:12px;color:#fff;}
@@ -854,6 +873,7 @@
       <div id="pdSizeWrap"><div class="lbl" id="pdSizeLbl">Pilih ukuran</div><div class="szpick" id="pdSizes" role="group" aria-labelledby="pdSizeLbl"></div></div>
       <div class="lbl" id="pdStoreLbl">Ketersediaan di bazaar</div>
       <div id="pdStores"></div>
+      <div class="upsell" id="pdUpsell" hidden></div>
       <p class="pd-note" id="pdNote"></p>
       <div class="pd-spacer"></div>
       <div class="pd-cta" id="pdCta"></div>
@@ -1465,6 +1485,7 @@
     pp.hidden = !pt;
     if(pt){ pp.className = 'pd-promo ' + pt; pp.innerHTML = `<b>${esc(PROMOS[pt].title || PROMOS[pt].short)}</b>${esc(PROMOS[pt].desc || '')}` +
       (pt === 'b2' ? `<span class="b2p">Beli 1: <b>${rp(c.net)}</b> &nbsp;&middot;&nbsp; Beli 2: <b>${rp(Math.round(c.p * (1 - B2_D2() / 100)))}</b>/barang</span>` : ''); }
+    renderUpsell();
     $('pdColorLbl').innerHTML = `Warna: <b>${esc(cname)}</b>`;
     $('pdColors').innerHTML = p.colors.map((x, i) => {
       const [nm, hex] = colorInfo(x.k);
@@ -1645,19 +1666,94 @@
       const {c} = itemColor(x);
       plain += c.net * x.q; normal += c.p * x.q;
       if(ptOf(c) === 'bogo') for(let i = 0; i < x.q; i++) bogo.push(c);
-      else if(ptOf(c) === 'b2') for(let i = 0; i < x.q; i++) b2.push(c);
+      else if(ptOf(c) === 'b2') for(let i = 0; i < x.q; i++) b2.push({c, x});
       else total += c.net * x.q;
     });
     // Buy 1 30% / Buy 2 50%: tiap 2 barang berlabel sama diskon 50% semua; sisa 1 (termurah) tetap diskon Buy 1
-    b2.sort((a, b) => b.p - a.p);
+    // barang termahal didahulukan supaya sisa 1 (diskon Buy 1) jatuh ke barang termurah
+    b2.sort((a, b) => b.c.p - a.c.p);
     const b2pairs = Math.floor(b2.length / 2);
-    b2.forEach((c, i) => { total += i < b2pairs * 2 ? Math.round(c.p * (1 - B2_D2() / 100)) : c.net; });
+    const b2alloc = new Map();   // item keranjang -> jumlah unit yang dapat diskon Buy 2
+    b2.forEach(({c, x}, i) => {
+      if(i < b2pairs * 2){ total += Math.round(c.p * (1 - B2_D2() / 100)); b2alloc.set(x, (b2alloc.get(x) || 0) + 1); }
+      else total += c.net;
+    });
     bogo.sort((a, b) => b.p - a.p);
     let pairs = 0;
     for(let i = 0; i + 1 < bogo.length; i += 2){ total += bogo[i].p; pairs++; }
     if(bogo.length % 2) total += bogo[bogo.length - 1].net;
-    return {total, plain, normal, pairs, bogoN: bogo.length, b2N: b2.length, b2pairs};
+    return {total, plain, normal, pairs, bogoN: bogo.length, b2N: b2.length, b2pairs, b2alloc};
   }
+
+  // harga per baris keranjang: unit yang masuk pasangan Buy 2 tampil dengan diskon Buy 2
+  function linePrice(x, c, est){
+    const k = est && est.b2alloc ? (est.b2alloc.get(x) || 0) : 0;
+    const p2 = Math.round(c.p * (1 - B2_D2() / 100));
+    if(!k) return {html: `<b class="num">${rp(c.net)}</b>${c.d ? `<s class="num">${rp(c.p)}</s> <span class="pill" style="font-size:11px">-${c.d}%</span>` : ''}`, txt: `${rp(c.net)}${c.d ? ' (-' + c.d + '%)' : ''}`};
+    if(k >= x.q) return {html: `<b class="num">${rp(p2)}</b><s class="num">${rp(c.p)}</s> <span class="pill b2" style="font-size:11px">-${B2_D2()}%</span>`, txt: `${rp(p2)} (-${B2_D2()}%, Buy 2)`};
+    return {html: `<b class="num">${k}&times; ${rp(p2)}</b> <span class="pill b2" style="font-size:11px">-${B2_D2()}%</span><br><b class="num">${x.q - k}&times; ${rp(c.net)}</b> <span class="pill" style="font-size:11px">-${c.d}%</span> <s class="num">${rp(c.p)}</s>`,
+      txt: `${k}x ${rp(p2)} (-${B2_D2()}%, Buy 2) + ${x.q - k}x ${rp(c.net)} (-${c.d}%)`};
+  }
+
+  // ---------- ajakan beli 2 (promo Buy 1 30% / Buy 2 50%) ----------
+  const b2Ready = c => ptOf(c) === 'b2' && c.st.some(r => (S.store < 0 || r[0] === S.store) && r.slice(1).some(q => q > 0));
+  const b2Price = c => Math.round(c.p * (1 - B2_D2() / 100));
+  function cartB2Units(){ return CART.reduce((n, x) => { const ic = itemColor(x); return n + (ic && ic.c && ptOf(ic.c) === 'b2' ? x.q : 0); }, 0); }
+  // produk berlabel Buy 2 lain yang cocok dijadikan pasangan: sub-kategori/kategori sama dan harga mirip didahulukan
+  function b2Partners(ref, refC, n){
+    const target = refC ? b2Price(refC) : 0;
+    const out = [];
+    P.forEach(p => {
+      if(ref && p.g === ref.g) return;
+      const cols = p.colors.filter(b2Ready);
+      if(!cols.length) return;
+      const c = cols.find(x => x.im.length) || cols[0];
+      let sc = 0;
+      if(ref){
+        if(p.l4 && p.l4 === ref.l4) sc += 3;
+        if(p.cat === ref.cat) sc += 2;
+        if(p.gender && p.gender === ref.gender) sc += 1;
+        if(target) sc -= Math.abs(Math.log(b2Price(c) / target)) * 2;
+      }
+      if(c.im.length) sc += 0.5;
+      out.push({p, c, sc});
+    });
+    return out.sort((a, b) => b.sc - a.sc || a.p.idx - b.p.idx).slice(0, n);
+  }
+  function partnerCards(list, src){
+    return `<div class="ups-row">${list.map(({p, c}) => `<button type="button" class="ups-card" data-ups="${p.idx}" data-k="${esc(c.k)}" data-src="${src}">
+      <span class="ups-img">${imgTag(c.im[0], 160, '')}</span><span class="ups-n">${esc(p.n)}</span>
+      <span class="ups-p"><b>${rp(b2Price(c))}</b><s>${rp(c.p)}</s></span></button>`).join('')}</div>`;
+  }
+  function renderUpsell(){
+    const box = $('pdUpsell');
+    const c = cur && cur.p.colors[cur.ci];
+    if(!c || ptOf(c) !== 'b2'){ box.hidden = true; return; }
+    const units = cartB2Units(), inCart = CART.some(x => x.g === cur.p.g && x.k === c.k);
+    const list = b2Partners(cur.p, c, 10);
+    let head;
+    if(units % 2 === 1 && !inCart){
+      // keranjang punya 1 barang Buy 2 tanpa pasangan: hitung tambahan hemat jika produk ini ditambahkan
+      const before = cartEstimate(CART).total + c.net;
+      const after = cartEstimate(CART.concat([{g: cur.p.g, k: c.k, z: c.sz[0], q: 1}])).total;
+      head = `<b>Pas untuk pasangan Buy 2!</b> Di keranjangmu ada 1 barang Buy 2 yang belum berpasangan. Tambahkan produk ini, keduanya jadi diskon ${B2_D2()}%` + (before - after > 0 ? ` &middot; <b>hemat lagi ${rp(before - after)}</b>` : '') + '.';
+    }else if(units % 2 === 1){
+      head = `<b>Tinggal 1 barang lagi!</b> Pilih 1 produk berlabel ${esc(PROMOS.b2.short)} lagi supaya barang di keranjangmu jadi diskon ${B2_D2()}%.`;
+    }else{
+      head = `<b>Beli 2 lebih hemat.</b> Produk ini <b>${rp(c.net)}</b> kalau beli 1. Ambil 1 produk lain berlabel ${esc(PROMOS.b2.short)}, harganya jadi <b>${rp(b2Price(c))}</b> dan pasangannya juga diskon ${B2_D2()}%.`;
+    }
+    // ringkasan singkat di kotak promo (atas), daftar pasangan di bawah ketersediaan ukuran
+    const pp = $('pdPromo'), old = pp.querySelector('.b2n'); if(old) old.remove();
+    if(units % 2 === 1 && !inCart) pp.insertAdjacentHTML('beforeend', `<span class="b2n">${head.replace(/^<b>[^<]*<\/b>\s*/, '')}</span>`);
+    box.innerHTML = `<div class="ups-head">${head}</div>` + (list.length ? `<div class="ups-sub">Pasangan yang cocok, harga saat beli 2:</div>` + partnerCards(list, 'pasangan-detail') : '');
+    box.hidden = false;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.ups-card'); if(!b) return;
+    if($('cart').open) $('cart').close();
+    openProduct(Number(b.dataset.ups), b.dataset.k);
+    track('search', Object.assign({q: 'pasangan buy 2', r: 1, src: b.dataset.src}, storeInfo(S.store)));
+  });
 
   function addCurrentToCart(){
     if(!cur) return;
@@ -1681,6 +1777,14 @@
     track('cart', Object.assign({}, storeInfo(S.store), productInfo(), {z, r: cartQtyOf(cur.p.g, c.k, z)}));
     const b = $('cartBtn'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
     drawCta();
+    if(ptOf(c) === 'b2'){
+      renderUpsell();
+      const units = cartB2Units();
+      if(units % 2 === 1){
+        toast(`Ditambahkan. Tambah 1 barang ${PROMOS.b2.short} lagi supaya jadi diskon ${B2_D2()}%`, 'Lihat pasangan', () => $('pdUpsell').scrollIntoView({behavior: 'smooth', block: 'center'}));
+      }else toast(`Pasangan Buy 2 lengkap, ${units} barang dihitung diskon ${B2_D2()}%`, 'Lihat keranjang', openCart);
+      return;
+    }
     toast(ex ? `Jumlah jadi ${ex.q}` : 'Ditambahkan ke keranjang', 'Lihat keranjang', openCart);
   }
 
@@ -1739,7 +1843,14 @@
     const est = cartEstimate(okNow);
     if(est.b2N){
       html += `<div class="cart-bogo b2"><b>${esc(PROMOS.b2.title || PROMOS.b2.short)}:</b> ${est.b2N} barang berlabel ini di keranjang` +
-        (est.b2pairs ? `, ${est.b2pairs * 2} barang dihitung diskon ${B2_D2()}%${est.b2N % 2 ? ' + 1 barang diskon Buy 1' : ''}.` : `. Tambah 1 barang berlabel ${esc(PROMOS.b2.short)} lagi supaya keduanya diskon ${B2_D2()}%.`) + `</div>`;
+        (est.b2pairs ? `, ${est.b2pairs * 2} barang dihitung diskon ${B2_D2()}%${est.b2N % 2 ? ' + 1 barang diskon Buy 1' : ''}.` : `. Tambah 1 barang berlabel ${esc(PROMOS.b2.short)} lagi supaya keduanya diskon ${B2_D2()}%.`) +
+        (est.b2N % 2 ? (() => {
+          // pasangan untuk barang yang masih sendiri (barang Buy 2 termurah di keranjang)
+          const lone = okNow.map(x => ({x, ic: itemColor(x)})).filter(o => o.ic.c && ptOf(o.ic.c) === 'b2').sort((a, b) => a.ic.c.p - b.ic.c.p)[0];
+          const taken = new Set(CART.map(x => x.g));
+          const list = b2Partners(lone && lone.ic.p, lone && lone.ic.c, 14).filter(o => !taken.has(o.p.g)).slice(0, 8);
+          return list.length ? `<div class="ups-sub" style="margin-top:8px">Lengkapi pasangannya:</div>` + partnerCards(list, 'pasangan-keranjang') : '';
+        })() : '') + `</div>`;
     }
     if(est.bogoN){
       html += `<div class="cart-bogo"><b>${esc(PROMOS.bogo.short)}:</b> ${est.bogoN} barang BOGO di keranjang` +
@@ -1765,7 +1876,7 @@
         <div>
           <button type="button" class="cname2" data-cart-open="${i}">${esc(p.n)}</button>
           <div class="cvar">${esc(colorInfo(c.k)[0])}${x.z !== 'NOS' ? ' · Ukuran ' + esc(sizeLabel(x.z)) : ''}</div>
-          <div class="cprice"><b class="num">${rp(c.net)}</b>${c.d ? `<s class="num">${rp(c.p)}</s> <span class="pill" style="font-size:11px">-${c.d}%</span>` : ''}</div>
+          <div class="cprice">${linePrice(x, c, okNow.includes(x) ? est : null).html}</div>
           ${ptOf(c) ? `<span class="ptag ${ptOf(c)}" style="margin:2px 0 4px">${esc(PROMOS[ptOf(c)].short)}</span>` : ''}
           ${stat}
           <div class="crow">
@@ -1805,7 +1916,7 @@
       const warna = colorInfo(c.k)[0] + (COLOR[c.k] ? ' (' + c.k + ')' : '');
       lines.push(`${i + 1}. *${p.n}*`);
       lines.push(`   Warna: ${warna}${x.z !== 'NOS' ? ' | Ukuran: ' + sizeLabel(x.z) : ''} | Jumlah: ${x.q}`);
-      lines.push(`   Artikel: ${artOf(c, x.z) || p.g + '.' + c.k} | ${rp(c.net)}${c.d ? ' (-' + c.d + '%)' : ''}${ptOf(c) ? ' | ' + PROMOS[ptOf(c)].short : ''}`);
+      lines.push(`   Artikel: ${artOf(c, x.z) || p.g + '.' + c.k} | ${linePrice(x, c, est).txt}${ptOf(c) ? ' | ' + PROMOS[ptOf(c)].short : ''}`);
     });
     lines.push('', `Perkiraan total: ${rp(est.total)}` + (est.pairs ? ` (sudah termasuk ${est.pairs} pasang BOGO)` : '') + (est.b2pairs ? ` (sudah termasuk ${est.b2pairs * 2} barang diskon Buy 2 ${B2_D2()}%)` : ''), '', 'Mohon info ketersediaannya. Terima kasih.');
     return lines.join('\n');
