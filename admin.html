@@ -477,7 +477,8 @@
         <button class="btn" type="button" id="ghSave">Hubungkan</button>
       </div>
       <div class="status" id="ghStatus" hidden style="margin-top:12px"></div>
-      <p class="desc" style="margin:10px 0 0">Token hanya disimpan di browser laptop ini, tidak ikut ke repo. Jangan pernah menempelkan token di index.html atau admin.html.</p>
+      <p class="desc" style="margin:10px 0 0"><b>Untuk admin:</b> token yang dihubungkan di sini otomatis dipakai semua akun tim (admin &amp; staf) di perangkat mana pun setelah masuk. Staf tidak perlu membuat token sendiri.</p>
+      <p class="desc" style="margin:10px 0 0">Token disimpan di browser perangkat ini dan di Apps Script, tidak ikut ke repo. Jangan pernah menempelkan token di index.html atau admin.html.</p>
     </div>
   </section>
 
@@ -813,7 +814,7 @@
   // ===== Nama toko untuk customer. Tambah/ubah di sini bila ada toko baru. =====
   // region dipakai untuk mengelompokkan pilihan toko di halaman customer.
   // Naikkan setiap kali admin.html diperbarui. Dipakai untuk mendeteksi halaman admin lama di cache browser.
-  const ADMIN_VERSION = '2026-12-20c';
+  const ADMIN_VERSION = '2026-12-20d';
   let curTab = 'upd';
 
   // ===================== LOGIN AKUN =====================
@@ -1734,6 +1735,13 @@
       if(r && r.permissions && r.permissions.push === false){ const e = new Error('no push'); e.status = 403; throw e; }
       await ghFetch(`/repos/${GH.owner}/${GH.repo}/branches/${encodeURIComponent(GH.branch)}`);
       GH.ok = true;
+      // token yang dihubungkan admin disimpan juga di Apps Script, supaya akun tim bisa terbit dari perangkat mana pun
+      if(GH.shareNext && ME && ME.role === 'admin'){
+        GH.shareNext = false;
+        api('ghset', {gh: {owner: GH.owner, repo: GH.repo, branch: GH.branch, token: GH.token}}).then(j => {
+          if(j.ok) setStatus(st, 'ok', `<span><b>Berhasil terhubung</b> ke ${esc(GH.owner)}/${esc(GH.repo)}. Token juga disimpan untuk semua akun tim, jadi staf cukup masuk dengan akunnya di perangkat mana pun.</span>`);
+        }).catch(() => {});
+      }
       if(!silent){ setStatus(st, 'ok', `<span><b>Berhasil terhubung</b> ke ${esc(GH.owner)}/${esc(GH.repo)} (branch ${esc(GH.branch)}).</span>`); $('ghForm').hidden = true; }
     }catch(e){
       GH.ok = false;
@@ -1765,7 +1773,7 @@
       setStatus(st, 'err', `<b>Token terlihat terpotong</b> (${t.length} karakter, seharusnya sekitar 93). Salin ulang token secara utuh dari GitHub.`);
       return;
     }
-    GH.token = t;
+    GH.token = t; GH.shareNext = true;
     try{ localStorage.setItem('mb_gh', JSON.stringify({owner: GH.owner, repo: GH.repo, branch: GH.branch, token: GH.token})); }catch(e){}
     $('ghToken').value = '';
     ghConnect(false);
@@ -1978,6 +1986,34 @@
     document.querySelector('main').insertAdjacentHTML('afterbegin', '<div class="status err"><b>Library Excel gagal dimuat.</b> Periksa koneksi internet lalu muat ulang halaman.</div>');
   }
   $('verTxt').textContent = 'Versi admin ' + ADMIN_VERSION;
+  // perangkat baru / token lokal tidak berlaku: ambil token tim dari Apps Script (disimpan admin)
+  async function ghBootstrap(){
+    if(GH.token){
+      await ghConnect(true);
+      if(GH.ok){
+        // admin yang sudah terhubung di perangkat ini: bagikan token ke akun tim bila belum ada / berbeda
+        if(ME && ME.role === 'admin') api('ghget').then(j => {
+          if(j.ok && (!j.gh || j.gh.token !== GH.token)) api('ghset', {gh: {owner: GH.owner, repo: GH.repo, branch: GH.branch, token: GH.token}}).catch(() => {});
+        }).catch(() => {});
+        return;
+      }
+    }
+    try{
+      const j = await api('ghget');
+      if(!j.ok || !j.gh || !j.gh.token) return;
+      if(j.gh.token === GH.token && !GH.ok) return;   // token tim sama dengan yang gagal tadi
+      const host = location.hostname, seg = location.pathname.split('/').filter(Boolean);
+      const onPages = /\.github\.io$/i.test(host);
+      GH.owner = onPages ? host.split('.')[0] : j.gh.owner;
+      GH.repo = onPages && seg.length && !/\.html?$/i.test(seg[0]) ? seg[0] : j.gh.repo;
+      GH.branch = j.gh.branch || 'main'; GH.token = j.gh.token; GH.moved = false; GH.team = true;
+      try{ localStorage.setItem('mb_gh', JSON.stringify({owner: GH.owner, repo: GH.repo, branch: GH.branch, token: GH.token})); }catch(e){}
+      $('ghStatus').hidden = true;
+      await ghConnect(true);
+      if(!GH.ok && ME && ME.role !== 'admin') setStatus($('ghStatus'), 'warn', '<span><b>Token tim sudah tidak berlaku.</b> Minta admin membuat token baru lalu klik Hubungkan di halaman admin.</span>');
+    }catch(e){}
+  }
+
   startAdmin = function(){
   loadMasterJson();
   loadPromoJson();
@@ -1997,7 +2033,7 @@
     $('ghForm').hidden = false;
     setStatus($('ghStatus'), 'warn', `<span><b>Alamat katalog berubah</b> ke ${esc(GH.owner)}/${esc(GH.repo)}. Buat token baru untuk repo ini, lalu klik Hubungkan.</span>`);
   }
-  if(GH.token) ghConnect(true);
+  ghBootstrap();
   const hashTab = Object.entries(TABS).find(([k, v]) => v[2] && location.hash === '#' + v[2]);
   if(hashTab) showTab(hashTab[0]);
   loadEvent();
