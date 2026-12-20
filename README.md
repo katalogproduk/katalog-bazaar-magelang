@@ -1,6 +1,6 @@
-# Katalog EIGER Mega Bazaar Yogyakarta
+# Katalog EIGER Bazaar (Magelang)
 
-Katalog customer (`index.html`) dan halaman admin (`admin.html`) untuk EIGER Mega Bazaar Yogyakarta, Kridosono Sport Hall, 24 November - 7 Desember 2026. Mekanismenya sama dengan repo `Katalog-Produk`: data diolah di browser admin lalu diterbitkan ke GitHub lewat token.
+Katalog customer (`index.html`) dan halaman admin (`admin.html`) untuk EIGER Bazaar Magelang di Lokabudaya Magelang (sebelumnya Mega Bazaar Yogyakarta, 24 Nov - 7 Des 2026). Mekanismenya sama dengan repo `Katalog-Produk`: data diolah di browser admin lalu diterbitkan ke GitHub lewat token.
 
 ## Isi repo
 
@@ -20,7 +20,7 @@ Katalog customer (`index.html`) dan halaman admin (`admin.html`) untuk EIGER Meg
 ## Pemasangan (sekali saja)
 
 1. **Repo**: buat repo publik `mega-bazaar-jogja` di organization `katalogproduk`, upload semua file di atas.
-2. **GitHub Pages**: Settings → Pages → Source: *Deploy from a branch*, Branch: `main` / root. Alamat katalog: `https://katalogproduk.github.io/mega-bazaar-jogja/`.
+2. **GitHub Pages**: Settings → Pages → Source: *Deploy from a branch*, Branch: `main` / root. Alamat katalog: `https://katalogproduk.github.io/katalog-bazaar-magelang/`.
 3. **Apps Script**: tempel `Code.gs` (dikirim terpisah, **jangan di-upload ke repo** karena berisi password awal admin) ke Google Sheet baru → Extensions → Apps Script → Deploy sebagai Web app, akses *Anyone*.
 4. **TRACK_URL**: salin Web app URL (berakhiran `/exec`), tempel di `index.html` pada baris `const TRACK_URL = '';`, Commit. Tanpa langkah ini halaman admin belum bisa dibuka karena login dicek ke Apps Script.
    - Login admin pertama: username `220450-Fany`. Setelah masuk, ganti password di tab **Akun**.
