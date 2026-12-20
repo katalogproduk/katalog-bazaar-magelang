@@ -43,6 +43,13 @@
 
   .step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px;display:grid;grid-template-columns:40px 1fr;gap:16px;}
   .step-no{width:40px;height:40px;border-radius:50%;background:var(--navy-tint);color:var(--navy);font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;}
+  .step.daily{border:2px solid var(--orange);box-shadow:0 10px 26px -14px rgba(228,102,54,.55);}
+  .step.daily .step-no{background:var(--orange);color:#fff;}
+  .step.daily.ready .step-no{background:var(--teal);}
+  .daily-tag{display:inline-block;vertical-align:middle;margin-left:8px;font-size:11.5px;font-weight:800;letter-spacing:.02em;background:var(--orange-tint);color:var(--orange-deep);border-radius:999px;padding:3px 10px;}
+  .steps-sep{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:26px 4px 12px;padding-top:18px;border-top:1px dashed var(--line-strong);}
+  .steps-sep b{font-size:15px;color:var(--navy-ink);}
+  .steps-sep span{font-size:13px;color:var(--ink-soft);}
   .step.ready .step-no{background:var(--teal);color:#fff;}
   .step h2{margin:0 0 4px;font-size:17px;font-weight:800;color:var(--navy-ink);letter-spacing:-0.01em;}
   .step .desc{margin:0 0 14px;color:var(--ink-soft);font-size:13.5px;max-width:720px;}
@@ -474,9 +481,70 @@
     </div>
   </section>
 
-  <!-- 1. Master artikel -->
-  <section class="step" id="stepMaster">
+  <!-- 1. Stok harian -->
+  <section class="step daily" id="stepStock">
     <div class="step-no">1</div>
+    <div>
+      <h2>Stok harian <span class="daily-tag">Update setiap hari</span></h2>
+      <p class="desc">Upload export stock by bin lokasi bazaar. Yang tampil ke customer hanya stok <b>available</b> di bin <b>saleable</b>, sesuai zone yang dicentang. Rincian per bin (gudang, area jual, staging) tetap tersimpan semua untuk tab <b>Stok gudang &amp; area jual</b>.</p>
+      <label class="dropzone" id="stockDrop">
+        <input type="file" id="stockFile" accept=".xlsx,.xls,.csv">
+        <div class="dz-title">Pilih file stok, atau drag &amp; drop di sini</div>
+        <div class="dz-sub">Contoh: export_by_bin_22112026.xlsx. Kolom wajib: SKU Code, Zone Code, Available Qty, Location. Bin Code dipakai untuk rincian per bin.</div>
+      </label>
+      <div class="status" id="stockStatus" hidden></div>
+      <div id="stockOpts" hidden>
+        <div class="row">
+          <div class="field"><label for="stockDate">Tanggal stok (tampil ke customer)</label><input type="date" id="stockDate"></div>
+        </div>
+        <div class="field" style="margin-top:12px"><label>Lokasi bazaar</label><div class="zones" id="locs"></div></div>
+        <div class="field" style="margin-top:12px"><label>Zone yang tampil ke customer</label><div class="zones" id="zones"></div></div>
+        <div class="field" style="margin-top:12px"><label>Bin yang disembunyikan dari customer <span class="muted" style="font-weight:500">(tetap terlihat di tab Stok)</span></label><div class="zones" id="hideBinsUpd"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Buat katalog -->
+  <section class="step" id="stepBuild">
+    <div class="step-no">2</div>
+    <div>
+      <h2 id="buildH">Buat katalog</h2>
+      <p class="desc" id="buildDesc">Stok dicocokkan dengan master artikel dan list promo per artikel (SKU), lalu dikelompokkan per produk dan warna lengkap dengan foto. <b>Hanya artikel yang punya harga yang ditampilkan.</b> Artikel tanpa harga, tidak ada di master, atau barang non-jual (paper bag, shopping bag) dianggap bukan barang jual. Bersamaan dengan katalog, <b>stok-bin.json</b> (rincian per bin untuk admin) ikut dibuat.</p>
+      <button class="btn big orange" type="button" id="buildBtn" disabled>Buat katalog</button>
+      <div class="status err" id="buildErr" hidden></div>
+      <div class="result" id="result">
+        <div class="stat-row" id="stats" style="margin-top:16px"></div>
+        <div class="pub" id="pubBox" hidden><div class="status" id="pubStatus"></div></div>
+        <div class="actions" style="margin-top:14px">
+          <button class="btn orange" type="button" id="katPub" hidden>Terbitkan ulang</button>
+          <button class="btn" type="button" id="katDl">Unduh katalog.json</button>
+          <button class="btn ghost" type="button" id="binDl">Unduh stok-bin.json</button>
+          <button class="btn ghost" type="button" id="katPreview">Pratinjau di halaman customer</button>
+        </div>
+        <div class="status warn" id="ghNudge" style="margin-top:14px;align-items:center;flex-wrap:wrap">
+          <span style="flex:1;min-width:240px"><b>Terbit otomatis belum aktif.</b> Hubungkan GitHub sekali saja, setelah itu katalog langsung tayang setiap kali stok diupload, tanpa unduh dan upload manual.</span>
+          <button class="btn orange" type="button" id="ghNudgeBtn">Aktifkan terbit otomatis</button>
+        </div>
+        <details class="more" id="manualWrap"><summary>Atau upload manual ke GitHub</summary>
+        <ol class="steps" id="manualSteps">
+          <li>Buka repo GitHub katalog, klik <b>Add file &rarr; Upload files</b>, lalu upload <code>katalog.json</code> dan <code>stok-bin.json</code> (timpa file lama).</li>
+          <li>Klik <b>Commit changes</b>, tunggu 1&ndash;2 menit, lalu buka halaman katalog dan tekan Ctrl+F5.</li>
+        </ol>
+        </details>
+        <div class="card" id="exclBox" style="margin:16px 0 0;padding:14px 16px" hidden></div>
+        <details class="more">
+          <summary>Rincian per zone</summary>
+          <div class="tbl"><table class="mini" id="storeTbl"></table></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <div class="steps-sep"><b>Data pendukung</b><span>Master artikel, list promo, dan foto. Sudah tersimpan di repo dan dimuat otomatis; diubah hanya saat ada file baru.</span></div>
+
+  <!-- 3. Master artikel -->
+  <section class="step" id="stepMaster">
+    <div class="step-no">3</div>
     <div>
       <h2>Master artikel</h2>
       <p class="desc">Dibaca dari <b>master.json</b> di repo. Berisi nama, kategori, dan <b>harga normal semua artikel</b>, sehingga katalog menampilkan semua produk yang ada stoknya, bukan hanya barang promo. Ganti sebulan sekali saat master artikel baru keluar.</p>
@@ -497,9 +565,9 @@
     </div>
   </section>
 
-  <!-- 2. Promo -->
+  <!-- 4. Promo -->
   <section class="step" id="stepPromo">
-    <div class="step-no">2</div>
+    <div class="step-no">4</div>
     <div>
       <h2>List promo bazaar</h2>
       <p class="desc">Dibaca dari <b>promo.json</b> di repo. Satu file promo bisa berisi beberapa sheet, misalnya <b>BOGO</b>, <b>Selected (SMDS)</b>, dan <b>Last Piece (DCNP)</b>. Setiap sheet diberi jenis promo, lalu semua dibaca sekaligus. Bila <b>Loc Amount</b> di list promo kosong atau 0, harga diambil dari master artikel.</p>
@@ -535,9 +603,9 @@
     </div>
   </section>
 
-  <!-- 2. Foto -->
+  <!-- 5. Foto -->
   <section class="step" id="stepFoto">
-    <div class="step-no">3</div>
+    <div class="step-no">5</div>
     <div>
       <h2>Foto produk</h2>
       <p class="desc">Dibaca dari <b>gambar.json</b> di repo, format sama dengan tools Stock Display Check, jadi file yang sudah ada bisa langsung dipakai. Ganti hanya saat ada master foto baru.</p>
@@ -555,64 +623,6 @@
     </div>
   </section>
 
-  <!-- 3. Stok -->
-  <section class="step" id="stepStock">
-    <div class="step-no">4</div>
-    <div>
-      <h2>Stok harian</h2>
-      <p class="desc">Upload export stock by bin lokasi bazaar. Yang tampil ke customer hanya stok <b>available</b> di bin <b>saleable</b>, sesuai zone yang dicentang. Rincian per bin (gudang, area jual, staging) tetap tersimpan semua untuk tab <b>Stok gudang &amp; area jual</b>.</p>
-      <label class="dropzone" id="stockDrop">
-        <input type="file" id="stockFile" accept=".xlsx,.xls,.csv">
-        <div class="dz-title">Pilih file stok, atau drag &amp; drop di sini</div>
-        <div class="dz-sub">Contoh: export_by_bin_22112026.xlsx. Kolom wajib: SKU Code, Zone Code, Available Qty, Location. Bin Code dipakai untuk rincian per bin.</div>
-      </label>
-      <div class="status" id="stockStatus" hidden></div>
-      <div id="stockOpts" hidden>
-        <div class="row">
-          <div class="field"><label for="stockDate">Tanggal stok (tampil ke customer)</label><input type="date" id="stockDate"></div>
-        </div>
-        <div class="field" style="margin-top:12px"><label>Lokasi bazaar</label><div class="zones" id="locs"></div></div>
-        <div class="field" style="margin-top:12px"><label>Zone yang tampil ke customer</label><div class="zones" id="zones"></div></div>
-        <div class="field" style="margin-top:12px"><label>Bin yang disembunyikan dari customer <span class="muted" style="font-weight:500">(tetap terlihat di tab Stok)</span></label><div class="zones" id="hideBinsUpd"></div></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 4. Build -->
-  <section class="step" id="stepBuild">
-    <div class="step-no">5</div>
-    <div>
-      <h2 id="buildH">Buat katalog</h2>
-      <p class="desc" id="buildDesc">Stok dicocokkan dengan master artikel dan list promo per artikel (SKU), lalu dikelompokkan per produk dan warna lengkap dengan foto. <b>Hanya artikel yang punya harga yang ditampilkan.</b> Artikel tanpa harga, tidak ada di master, atau barang non-jual (paper bag, shopping bag) dianggap bukan barang jual. Bersamaan dengan katalog, <b>stok-bin.json</b> (rincian per bin untuk admin) ikut dibuat.</p>
-      <button class="btn big orange" type="button" id="buildBtn" disabled>Buat katalog</button>
-      <div class="status err" id="buildErr" hidden></div>
-      <div class="result" id="result">
-        <div class="stat-row" id="stats" style="margin-top:16px"></div>
-        <div class="pub" id="pubBox" hidden><div class="status" id="pubStatus"></div></div>
-        <div class="actions" style="margin-top:14px">
-          <button class="btn orange" type="button" id="katPub" hidden>Terbitkan ulang</button>
-          <button class="btn" type="button" id="katDl">Unduh katalog.json</button>
-          <button class="btn ghost" type="button" id="binDl">Unduh stok-bin.json</button>
-          <button class="btn ghost" type="button" id="katPreview">Pratinjau di halaman customer</button>
-        </div>
-        <div class="status warn" id="ghNudge" style="margin-top:14px;align-items:center;flex-wrap:wrap">
-          <span style="flex:1;min-width:240px"><b>Terbit otomatis belum aktif.</b> Hubungkan GitHub sekali saja, setelah itu katalog langsung tayang setiap kali stok diupload, tanpa unduh dan upload manual.</span>
-          <button class="btn orange" type="button" id="ghNudgeBtn">Aktifkan terbit otomatis</button>
-        </div>
-        <details class="more" id="manualWrap"><summary>Atau upload manual ke GitHub</summary>
-        <ol class="steps" id="manualSteps">
-          <li>Buka repo GitHub katalog, klik <b>Add file &rarr; Upload files</b>, lalu upload <code>katalog.json</code> dan <code>stok-bin.json</code> (timpa file lama).</li>
-          <li>Klik <b>Commit changes</b>, tunggu 1&ndash;2 menit, lalu buka halaman katalog dan tekan Ctrl+F5.</li>
-        </ol>
-        </details>
-        <div class="card" id="exclBox" style="margin:16px 0 0;padding:14px 16px" hidden></div>
-        <details class="more">
-          <summary>Rincian per zone</summary>
-          <div class="tbl"><table class="mini" id="storeTbl"></table></div>
-        </details>
-      </div>
-    </div>
-  </section>
 
   <section class="card" id="linkBox">
     <h3>Link katalog untuk dibagikan</h3>
@@ -803,7 +813,7 @@
   // ===== Nama toko untuk customer. Tambah/ubah di sini bila ada toko baru. =====
   // region dipakai untuk mengelompokkan pilihan toko di halaman customer.
   // Naikkan setiap kali admin.html diperbarui. Dipakai untuk mendeteksi halaman admin lama di cache browser.
-  const ADMIN_VERSION = '2026-12-20b';
+  const ADMIN_VERSION = '2026-12-20c';
   let curTab = 'upd';
 
   // ===================== LOGIN AKUN =====================
@@ -2194,7 +2204,7 @@
     if(!ST.data){
       try{ const r = await fetch('stok-bin.json?t=' + Date.now(), {cache: 'no-store'}); if(r.ok){ ST.data = await r.json(); ST.local = false; } }catch(e){}
     }
-    if(!ST.data || !ST.data.items || !ST.data.items.length){ setStatus(st, 'warn', `<span><b>${why === 'promo' ? 'promo.json tersimpan.' : 'Pengaturan tersimpan.'}</b> Belum ada data stok, jadi katalog customer baru diperbarui setelah file stok diupload di langkah 4 lalu klik <b>Buat &amp; terbitkan katalog</b>.</span>`); if(HIDE.dirty && why !== 'promo'){ try{ await saveHide(); }catch(e){} } return null; }
+    if(!ST.data || !ST.data.items || !ST.data.items.length){ setStatus(st, 'warn', `<span><b>${why === 'promo' ? 'promo.json tersimpan.' : 'Pengaturan tersimpan.'}</b> Belum ada data stok, jadi katalog customer baru diperbarui setelah file stok diupload di langkah 1 lalu klik <b>Buat &amp; terbitkan katalog</b>.</span>`); if(HIDE.dirty && why !== 'promo'){ try{ await saveHide(); }catch(e){} } return null; }
     if(!promoDB){ setStatus(st, 'warn', '<span>List promo masih dimuat. Tunggu sebentar lalu klik lagi.</span>'); return null; }
     setStatus(st, '', 'Menyusun ulang katalog dari stok per ' + esc(tglID(ST.data.stockDate)) + '&hellip;');
     await nextFrame();
